@@ -31,15 +31,19 @@ h1 { margin: 0; font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spac
 .editor-card { overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: 0 14px 35px rgba(0,0,0,.14); }
 .editor-bar { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 14px; border-bottom: 1px solid #242b33; color: #76817e; font: 11px ui-monospace, monospace; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(134,211,155,.1); }
-.editor-state { margin-left: auto; color: var(--green); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
 #editor { min-height: 218px; }
-.hints { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 19px 0 0; color: var(--muted); font-size: 12px; }
+.hints { display: flex; align-items: center; gap: 12px; margin: 19px 0 0; color: var(--muted); font-size: 12px; }
+.hint-button { padding: 4px 8px; border: 1px solid #3a454c; border-radius: 4px; color: #c8d1cc; background: #222a30; cursor: pointer; font-size: 11px; }
+.hint-button:hover { border-color: #607069; }
+#hint-text { color: var(--muted); }
+#search-minibuffer { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border-top: 1px solid #242b33; color: var(--green); font: 12px ui-monospace, monospace; }
+#search-input { min-width: 0; flex: 1; border: 0; outline: 0; color: #e7ece8; background: transparent; font: inherit; }
 kbd { display: inline-block; padding: 3px 6px; margin-right: 3px; border: 1px solid #3a454c; border-bottom-color: #515c60; border-radius: 4px; color: #dce5df; background: #222a30; font: 11px ui-monospace, monospace; }
 .feedback { min-height: 30px; margin-top: 25px; color: var(--muted); font-size: 13px; transition: color 180ms ease; }
 .feedback.success { color: var(--green); }
 .feedback.nudge { color: #c4a77b; }
 .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2px; }
-.action-center { display: flex; align-items: center; gap: 12px; }
+.left-actions, .action-center { display: flex; align-items: center; gap: 9px; }
 .primary-hint { color: var(--muted); font-size: 11px; }
 .lesson-nav { display: flex; justify-content: space-between; margin-top: 14px; }
 .button { padding: 9px 15px; border: 1px solid var(--line); border-radius: 4px; color: #dce5df; background: transparent; cursor: pointer; font-size: 13px; transition: border-color 160ms ease, color 160ms ease, background 160ms ease; }
