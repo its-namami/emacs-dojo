@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e7ece8;
+  background: #171b22;
+  font-synthesis: none;
+  --bg: #171b22;
+  --surface: #101419;
+  --line: #2a323c;
+  --muted: #8e9997;
+  --green: #86d39b;
+  --green-dim: #315b4a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); }
+button { font: inherit; }
+.topbar { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 650; letter-spacing: .01em; }
+.brand-mark { color: var(--green); font-size: 17px; }
+.progress-wrap { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 12px; }
+.progress-track { width: 110px; height: 3px; background: #303842; border-radius: 9px; overflow: hidden; }
+.progress-value { height: 100%; background: var(--green); transition: width 180ms ease; }
+.lesson-shell { max-width: 880px; margin: 0 auto; padding: 74px 24px 64px; }
+.lesson-copy { margin-bottom: 30px; }
+.eyebrow { margin: 0 0 12px; color: var(--green); font: 600 11px ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
+h1 { margin: 0; font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spacing: -.035em; font-weight: 650; }
+.explanation { max-width: 620px; margin: 17px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.task { display: flex; gap: 12px; align-items: baseline; margin-top: 28px; padding-left: 14px; border-left: 2px solid var(--green); font-size: 15px; }
+.task-label { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+.editor-card { overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: 0 14px 35px rgba(0,0,0,.14); }
+.editor-bar { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 14px; border-bottom: 1px solid #242b33; color: #76817e; font: 11px ui-monospace, monospace; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(134,211,155,.1); }
+.editor-state { margin-left: auto; color: var(--green); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+#editor { min-height: 218px; }
+.hints { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 19px 0 0; color: var(--muted); font-size: 12px; }
+kbd { display: inline-block; padding: 3px 6px; margin-right: 3px; border: 1px solid #3a454c; border-bottom-color: #515c60; border-radius: 4px; color: #dce5df; background: #222a30; font: 11px ui-monospace, monospace; }
+.feedback { min-height: 30px; margin-top: 25px; color: var(--muted); font-size: 13px; transition: color 180ms ease; }
+.feedback.success { color: var(--green); }
+.feedback.nudge { color: #c4a77b; }
+.actions { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.button { padding: 9px 15px; border: 1px solid var(--line); border-radius: 4px; color: #dce5df; background: transparent; cursor: pointer; font-size: 13px; transition: border-color 160ms ease, color 160ms ease, background 160ms ease; }
+.button:hover { border-color: #607069; }
+.button.primary { border-color: var(--green-dim); color: var(--green); background: rgba(49,91,74,.16); }
+.button.primary:hover { background: rgba(49,91,74,.3); }
+.button span { margin-left: 8px; }
+@media (max-width: 600px) { .topbar { padding: 0 18px; } .progress-wrap { gap: 9px; } .progress-track { width: 64px; } .lesson-shell { padding-top: 48px; } .task { display: block; } .task-label { display: block; margin-bottom: 7px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
