@@ -52,6 +52,7 @@ describe("Windows and Linux", () => {
 it("names special keys", () => {
   const reader = new KeyReader(false);
   expect(reader.read(event(" ", "Space", "C"))).toBe("C-SPC");
+  expect(reader.read(event(" ", "", "C"))).toBe("C-SPC");
   expect(reader.read(event("@", "Digit2", "CS"))).toBe("C-@");
   expect(reader.read(event("Backspace", "Backspace", "A"))).toBe("M-DEL");
   expect(reader.read(event("F4", "F4", "A"))).toBeNull();

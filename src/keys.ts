@@ -71,7 +71,8 @@ export class KeyReader {
     const alt = event.altKey && !altGr;
     const prefix = (ctrl ? "C-" : "") + (alt ? "M-" : "");
 
-    if (event.code === "Space") return `${prefix}SPC`;
+    // Remappers and remote desktops may leave `code` empty. Option+Space types "\u00a0".
+    if (event.code === "Space" || event.key === " " || event.key === "\u00a0") return `${prefix}SPC`;
     if (/^F\d+$/.test(event.key)) return prefix ? null : `<${event.key.toLowerCase()}>`;
     const named = NAMED[event.key];
     if (named) return prefix + named;
