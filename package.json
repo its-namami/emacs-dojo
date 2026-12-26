@@ -1,24 +1,111 @@
 {
   "name": "emacs-dojo",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "@codemirror/commands": "^6.8.1",
-    "@codemirror/lang-javascript": "^6.2.3",
-    "@codemirror/search": "^6.5.10",
-    "@codemirror/state": "^6.5.2",
-    "@codemirror/view": "^6.36.5",
-    "codemirror": "^6.0.1"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:desktop": "npm run build && node tests/desktop.mjs",
+    "desktop": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --publish never"
   },
   "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
     "@types/node": "^22.10.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.66.1",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "description": "Learn Emacs keys by using them",
+  "author": "its-namami",
+  "main": "desktop/main.cjs",
+  "homepage": "https://github.com/its-namami/emacs-dojo",
+  "build": {
+    "appId": "io.github.its-namami.emacs-dojo",
+    "productName": "Emacs Dojo",
+    "artifactName": "emacs-dojo-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "dist",
+      "desktop/main.cjs",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop"
+    },
+    "icon": "desktop/icon.png",
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "emacs-dojo-${version}-win-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "emacs-dojo-${version}-win-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "Education",
+      "maintainer": "its-namami <its-namami@users.noreply.github.com>"
+    }
   }
 }

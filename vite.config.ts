@@ -1,5 +1,4 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({
-	base: "/emacs-dojo/",
-});
+// Relative paths work on GitHub Pages and inside the desktop app alike.
+export default defineConfig({ base: "./" });
