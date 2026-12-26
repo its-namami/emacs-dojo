@@ -24,6 +24,7 @@
   },
   "description": "Learn Emacs keys by using them",
   "author": "its-namami",
+  "license": "MIT",
   "main": "desktop/main.cjs",
   "homepage": "https://github.com/its-namami/emacs-dojo",
   "build": {

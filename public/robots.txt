@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://emacs.its-namami.dev/sitemap.xml
