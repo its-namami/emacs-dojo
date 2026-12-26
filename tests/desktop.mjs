@@ -23,12 +23,12 @@ await vite.close();
 
 // xdotool turns the name F4 into Alt+F4, hence the key codes.
 const NAMES = {
-  linux: { SPC: "space", RET: "Return", DEL: "BackSpace", ESC: "Escape", "<f3>": "69", "<f4>": "70", ".": "period", "-": "minus", "/": "slash", "<": "less", ">": "greater", "@": "at" },
-  darwin: { SPC: 49, RET: 36, DEL: 51, ESC: 53, "<f3>": 99, "<f4>": 118, ".": 47, "-": 27, "/": 44, "<": [43], ">": [47], "@": [19] },
-  win32: { SPC: " ", RET: "{ENTER}", DEL: "{BACKSPACE}", ESC: "{ESC}", "<f3>": "{F3}", "<f4>": "{F4}" },
+  linux: { SPC: "space", RET: "Return", DEL: "BackSpace", ESC: "Escape", "<f3>": "69", "<f4>": "70", ".": "period", "-": "minus", "/": "slash", "%": "percent", "!": "exclam", TAB: "Tab", "<": "less", ">": "greater", "@": "at" },
+  darwin: { SPC: 49, RET: 36, DEL: 51, ESC: 53, "<f3>": 99, "<f4>": 118, ".": 47, "-": 27, "/": 44, "%": [23], "!": [18], TAB: 48, "<": [43], ">": [47], "@": [19] },
+  win32: { SPC: " ", RET: "{ENTER}", DEL: "{BACKSPACE}", ESC: "{ESC}", "%": "{%}", TAB: "{TAB}", "<f3>": "{F3}", "<f4>": "{F4}" },
 }[platform];
 // Positions on a US keyboard.
-const MAC_CODES = { a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17, o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46, 2: 19 };
+const MAC_CODES = { a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17, o: 31, u: 32, i: 34, p: 35, l: 37, j: 38, k: 40, n: 45, m: 46, 0: 29, 1: 18, 2: 19, 3: 20, 9: 25 };
 // System Events presses positions, so on Colemak the letters are somewhere else.
 if (platform === "darwin" && layout === "colemak") {
   const positions = { f: "e", p: "r", g: "t", j: "y", l: "u", u: "i", y: "o", r: "s", s: "d", t: "f", d: "g", n: "j", e: "k", i: "l", k: "n" };

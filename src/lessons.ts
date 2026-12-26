@@ -11,6 +11,16 @@ export type Goal = {
   /** Exact text of the active region. */
   region?: string;
   saved?: boolean;
+  /** The buffer with the cursor. */
+  buffer?: string;
+  /** All open buffers, in any order. */
+  open?: string[];
+  /** The buffer in each window, from the top or from the left. */
+  windows?: string[];
+  /** The window with the cursor, counted from 0. */
+  window?: number;
+  /** The key that was looked up with `C-h k`. */
+  asked?: string;
 };
 
 export type Step = {
@@ -35,6 +45,12 @@ export type Lesson = {
   hints: string[];
   success: string;
   killRing?: string[];
+  /** Name of the file that `text` belongs to. */
+  file?: string;
+  /** Other files on the pretend disk. */
+  files?: Record<string, string>;
+  /** Which of those are already open. */
+  open?: string[];
 };
 
 const PATH = [
@@ -334,6 +350,33 @@ export const lessons: Lesson[] = [
     success: "This is where the small commands start to work together.",
   },
   {
+    id: "goto-line",
+    group: "Searching",
+    title: "Go to a line",
+    explanation:
+      "Error messages often name a line. `M-g g` asks for the number at the bottom of the window, in the echo area. Type it there and press `RET`. The bar below the text shows where you are: L1 is line 1.",
+    keys: [{ key: "M-g g", does: "go to a line by number" }],
+    text: `|${PATH}`,
+    steps: [{ task: "The gate is on line 19. Go there.", goal: { line: "The gate is open." }, uses: ["goto-line"], solution: "M-g g 19 RET" }],
+    hints: ["Hold Alt and press g. Let go of both, then press g again.", "`M-g` `g`, then 19, then `RET`."],
+    success: "Emacs asks many questions down there. `C-g` gets you out of any of them.",
+  },
+  {
+    id: "query-replace",
+    group: "Searching",
+    title: "Search and replace",
+    explanation:
+      "`M-%` asks what to replace and with what. Then it stops at every match: `y` replaces it, `n` skips it, `!` replaces all the rest. It starts at the cursor, not at the top. The % needs Shift.",
+    keys: [{ key: "M-%", does: "replace, and ask each time" }],
+    text: "|Wash the red cup.\nKeep the red door.\nFill the red cup.\nDry the red cup.",
+    steps: [
+      { task: "Make every red cup blue. The door stays red.", goal: { text: "Wash the blue cup.\nKeep the red door.\nFill the blue cup.\nDry the blue cup." }, uses: ["query-replace"], solution: "M-% red RET blue RET y n y y" },
+      { task: "Go back to the top and turn every “cup” into “bowl”, all at once.", goal: { text: "Wash the blue bowl.\nKeep the red door.\nFill the blue bowl.\nDry the blue bowl." }, uses: ["query-replace"], solution: "M-< M-% cup RET bowl RET !" },
+    ],
+    hints: ["`M-%`, then red, `RET`, blue, `RET`. Now answer with `y` or `n`.", "`M-<` goes to the top. After the second `RET`, press `!`."],
+    success: "One by one when it matters, all at once when it does not.",
+  },
+  {
     id: "case",
     group: "Power moves",
     title: "Upper and lower case",
@@ -396,7 +439,171 @@ export const lessons: Lesson[] = [
       "“teh”: put the cursor on the h and press `C-t`. The doubled word: `M-d`.",
       "When the text is right, `C-x C-s` finishes the lesson.",
     ],
-    success: "You can edit in Emacs now. Open the real one and run `C-h t` for the official tutorial.",
+    success: "You can edit any text now. What is left: files, windows, and finding things out yourself.",
+  },
+  {
+    id: "find-file",
+    group: "Files and buffers",
+    title: "Open a file",
+    explanation: "`C-x C-f` asks for a file. You rarely need to type the whole name: `TAB` completes it as far as it can.",
+    keys: [
+      { key: "C-x C-f", does: "open a file" },
+      { key: "TAB", does: "complete the name" },
+    ],
+    file: "notes.txt",
+    text: "|The tea recipe is in recipe-for-green-tea.txt.",
+    files: { "recipe-for-green-tea.txt": "Boil the water.\nLet it cool a little.\nPour the tea", "rules.txt": "Bow at the door." },
+    steps: [
+      { task: "Open recipe-for-green-tea.txt.", goal: { buffer: "recipe-for-green-tea.txt" }, uses: ["find-file"], solution: "C-x C-f re TAB RET" },
+      { task: "Add the missing full stop at the very end and save.", goal: { buffer: "recipe-for-green-tea.txt", text: "Boil the water.\nLet it cool a little.\nPour the tea.", saved: true }, uses: ["save-buffer"], solution: "M-> . C-x C-s" },
+    ],
+    hints: ["`C-x C-f`, type “re”, then `TAB` and `RET`.", "`M->` goes to the end. `C-x C-s` saves."],
+    success: "Two stars in the bar below the text mean there is something to save.",
+  },
+  {
+    id: "new-file",
+    group: "Files and buffers",
+    title: "Start a new file",
+    explanation: "There is no separate command for a new file. Open a name that does not exist yet, write, and save. Only saving creates the file.",
+    keys: [],
+    file: "notes.txt",
+    text: "|Idea: write a haiku about the old pond.",
+    steps: [
+      { task: "Open a new file called haiku.txt.", goal: { buffer: "haiku.txt" }, uses: ["find-file"], solution: "C-x C-f haiku.txt RET" },
+      { task: "Write “old pond” in it and save.", goal: { buffer: "haiku.txt", text: "old pond", saved: true }, uses: ["save-buffer"], solution: "old SPC pond C-x C-s" },
+    ],
+    hints: ["The same key that opens files: `C-x C-f`.", "Type the text, then `C-x C-s`."],
+    success: "Opening and creating are the same thing.",
+  },
+  {
+    id: "switch-buffer",
+    group: "Files and buffers",
+    title: "Switch between buffers",
+    explanation:
+      "Every open file has its own buffer, also when you cannot see it. `C-x b` switches to another one by name, and `TAB` works here too. With an empty answer, `RET` alone takes you to the one you used last.",
+    keys: [{ key: "C-x b", does: "switch to another buffer" }],
+    file: "letter.txt",
+    text: "|Dear Master ",
+    files: { "names.txt": "Hanako", "songs.txt": "Sakura", "news.txt": "It snowed." },
+    open: ["songs.txt", "names.txt", "news.txt"],
+    steps: [
+      { task: "Switch to names.txt.", goal: { buffer: "names.txt" }, uses: ["switch-to-buffer"], solution: "C-x b na TAB RET" },
+      { task: "Copy the name, go back to the letter and put it at the end of the line.", goal: { buffer: "letter.txt", text: "Dear Master Hanako" }, uses: ["switch-to-buffer", "yank"], solution: "C-SPC C-e M-w C-x b RET C-e C-y" },
+    ],
+    hints: ["`C-x b`, type “na”, `TAB`, `RET`.", "Copy with `C-SPC` `C-e` `M-w`. Then `C-x b` `RET`, `C-e`, `C-y`."],
+    success: "All buffers share one kill ring, so you can carry text between files.",
+  },
+  {
+    id: "kill-buffer",
+    group: "Files and buffers",
+    title: "Close a buffer",
+    explanation: "`C-x k` closes a buffer. `RET` alone means the one you are looking at. You can also type the name of another one. The file stays on the disk.",
+    keys: [{ key: "C-x k", does: "close a buffer" }],
+    file: "old-list.txt",
+    text: "|This list is done.",
+    files: { "letter.txt": "Dear Master Hanako", "old-draft.txt": "Dear Sir or Madam" },
+    open: ["letter.txt", "old-draft.txt"],
+    steps: [
+      { task: "Close this buffer.", goal: { open: ["letter.txt", "old-draft.txt"] }, uses: ["kill-buffer"], solution: "C-x k RET" },
+      { task: "Close old-draft.txt as well, without switching to it.", goal: { open: ["letter.txt"], buffer: "letter.txt" }, uses: ["kill-buffer"], solution: "C-x k old TAB RET" },
+    ],
+    hints: ["`C-x k`, then `RET`.", "`C-x k`, type “old”, `TAB`, `RET`."],
+    success: "If there are unsaved changes, Emacs asks before it closes anything.",
+  },
+  {
+    id: "windows",
+    group: "Windows",
+    title: "Two windows",
+    explanation: "Emacs can show two places at once. `C-x 2` splits the window into an upper and a lower one. `C-x o` moves to the other one. `C-x 1` leaves only the one you are in.",
+    keys: [
+      { key: "C-x 2", does: "split, one above the other" },
+      { key: "C-x o", does: "other window" },
+      { key: "C-x 1", does: "only this window" },
+    ],
+    file: "path.txt",
+    text: `|${PATH}`,
+    steps: [
+      { task: "Split the window.", goal: { windows: ["path.txt", "path.txt"] }, uses: ["split-window-below"], solution: "C-x 2" },
+      { task: "Move to the lower window and jump to the end of the text there.", goal: { window: 1, text: `${PATH}|` }, uses: ["other-window"], solution: "C-x o M->" },
+      { task: "Go back to the upper window and make it the only one.", goal: { windows: ["path.txt"], line: "The path starts here." }, uses: ["other-window", "delete-other-windows"], solution: "C-x o C-x 1" },
+    ],
+    hints: ["Let go of Ctrl before you press 2, o or 1.", "`C-x o` always goes to the other window, whichever that is."],
+    success: "Same buffer, two places. A change in one shows up in the other.",
+  },
+  {
+    id: "side-by-side",
+    group: "Windows",
+    title: "Side by side",
+    explanation: "`C-x 3` splits the window into left and right, which is handy for comparing. Each window can show its own buffer. `C-x 0` closes the window you are in. The buffer stays open.",
+    keys: [
+      { key: "C-x 3", does: "split, side by side" },
+      { key: "C-x 0", does: "close this window" },
+    ],
+    file: "copy.txt",
+    text: "|one bell\nto bows\nthree breaths",
+    files: { "original.txt": "one bell\ntwo bows\nthree breaths" },
+    open: ["original.txt"],
+    steps: [
+      { task: "Split side by side and show original.txt on the right.", goal: { windows: ["copy.txt", "original.txt"] }, uses: ["split-window-right", "other-window"], solution: "C-x 3 C-x o C-x b RET" },
+      { task: "Close the right window.", goal: { windows: ["copy.txt"] }, uses: ["delete-window"], solution: "C-x 0" },
+      { task: "What was different? Correct copy.txt.", goal: { buffer: "copy.txt", text: "one bell\ntwo bows\nthree breaths" }, solution: "M-f M-f M-f C-b w" },
+    ],
+    hints: ["`C-x 3`, `C-x o`, then `C-x b` and `RET`.", "Close the window with `C-x 0`.", "Line two should say “two”."],
+    success: "2 for below, 3 for beside, 1 for only one, 0 for none of this.",
+  },
+  {
+    id: "describe-key",
+    group: "Finding out",
+    title: "Ask what a key does",
+    explanation: "Emacs explains itself. Press `C-h k` and then any key, and a help window tells you what it does. Try it with a key you have not learned here.",
+    keys: [{ key: "C-h k", does: "what does this key do?" }],
+    file: "poem.txt",
+    text: "First snow.|Even the crow is quiet.",
+    steps: [
+      { task: "Ask Emacs what `C-o` does.", goal: { asked: "C-o" }, uses: ["describe-key"], solution: "C-h k C-o" },
+      { task: "Close the help window.", goal: { windows: ["poem.txt"] }, solution: "C-x 1" },
+      { task: "Now use `C-o` to put the second sentence on its own line.", goal: { text: "First snow.\nEven the crow is quiet." }, uses: ["open-line"], solution: "C-o" },
+    ],
+    hints: ["`C-h`, let go, k, then `C-o`.", "`C-x 1` keeps only the window you are in.", "The cursor is in the right place already."],
+    success: "You just learned a key without a lesson. That works for every key.",
+  },
+  {
+    id: "by-name",
+    group: "Finding out",
+    title: "Commands by name",
+    explanation: "Emacs has far more commands than keys. `M-x` runs any of them by name, and `TAB` completes it. `C-x h` selects the whole buffer.",
+    keys: [
+      { key: "M-x", does: "run a command by name" },
+      { key: "C-x h", does: "select everything" },
+    ],
+    file: "students.txt",
+    text: "|Mika\nYuki\nAoi\nRen\nHana",
+    steps: [{ task: "Sort the names. The command is called sort-lines and works on the region.", goal: { text: "Aoi\nHana\nMika\nRen\nYuki" }, uses: ["sort-lines"], solution: "C-x h M-x sort TAB RET" }],
+    hints: ["Select everything first with `C-x h`.", "`M-x`, type “sort”, `TAB`, `RET`."],
+    success: "If you can guess the name, you can run it.",
+  },
+  {
+    id: "exam",
+    group: "Finding out",
+    title: "An evening with guests",
+    explanation: "The last one. Two files, two windows, and everything you know. Take your time.",
+    keys: [],
+    file: "welcome.txt",
+    text: "Welcome to the dojo!\n|",
+    files: { "guests.txt": "Ms. Sato\nMr. Mori\nMs. Abe" },
+    steps: [
+      { task: "Split the window and open guests.txt in the lower one.", goal: { windows: ["welcome.txt", "guests.txt"], window: 1 }, solution: "C-x 2 C-x o C-x C-f gu TAB RET" },
+      { task: "Remove every “Ms. ” and “Mr. ”, sort the names and save.", goal: { buffer: "guests.txt", text: "Abe\nMori\nSato", saved: true }, solution: "M-d C-d C-d C-e C-f M-d C-d C-d C-e C-f M-d C-d C-d C-x h M-x sort TAB RET C-x C-s" },
+      { task: "Copy the names under the welcome line in welcome.txt and save.", goal: { buffer: "welcome.txt", text: "Welcome to the dojo!\nAbe\nMori\nSato", saved: true }, uses: ["yank"], solution: "C-x h M-w C-x o C-y C-x C-s" },
+      { task: "Leave only this window open.", goal: { windows: ["welcome.txt"] }, solution: "C-x 1" },
+    ],
+    hints: [
+      "`C-x 2`, `C-x o`, `C-x C-f`.",
+      "`M-d` removes a word, `C-d` a character. Then `C-x h`, `M-x` sort-lines, `C-x C-s`.",
+      "`C-x h` and `M-w` copy everything. `C-x o`, then `C-y`.",
+      "`C-x 1`",
+    ],
+    success: "The dojo is yours. Open the real Emacs now. `C-h t` starts its own tutorial, and most of it will look familiar.",
   },
 ];
 

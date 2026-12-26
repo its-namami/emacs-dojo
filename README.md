@@ -1,6 +1,6 @@
 # Emacs Dojo
 
-Learn Emacs keys by using them. 24 short exercises, from `C-f` to keyboard macros. Everything runs offline, and progress is stored on your computer.
+Learn Emacs keys by using them. 35 short exercises, from `C-f` to files, windows and `M-x`. Everything runs offline, and progress is stored on your computer.
 
 ## Install
 
@@ -36,7 +36,7 @@ Press `C-c k` for the keyboard check. It shows which keys arrive.
 | `C-c n`, `C-c p` | next, previous lesson |
 | `C-c h` | hint |
 | `C-c r` | start over |
-| `C-x b` | list of lessons |
+| `C-c l` | list of lessons |
 | `C-c k` | keyboard check |
 
 ## Development
@@ -52,7 +52,8 @@ npm run dist          # installers for this system, in release/
 
 | File | Purpose |
 | --- | --- |
-| `src/emacs.ts` | the editor: buffer, mark, kill ring, undo, search, macros |
+| `src/emacs.ts` | the editor: buffers, windows, files, kill ring, undo, search, macros |
+| `src/commands.ts` | the commands, what they do, and their keys |
 | `src/keys.ts` | turns keyboard events into names like `M-f`, on any layout |
 | `src/lessons.ts` | the lessons, as data |
 | `src/session.ts` | checks whether a step is solved |

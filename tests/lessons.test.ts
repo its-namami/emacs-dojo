@@ -18,7 +18,7 @@ describe.each(lessons)("lesson $id", (lesson) => {
 
   it("does not start solved and fits the window", () => {
     expect(new Session(lesson).stepIndex).toBe(0);
-    for (const line of parsePoint(lesson.text).text.split("\n")) expect(line.length).toBeLessThanOrEqual(66);
+    for (const line of parsePoint([lesson.text, ...Object.values(lesson.files ?? {})].join("\n")).text.split("\n")) expect(line.length).toBeLessThanOrEqual(66);
   });
 });
 

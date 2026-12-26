@@ -3,7 +3,10 @@ import { parsePoint, solutionKeys, type Goal, type Lesson, type Step } from "./l
 
 const MACRO_COMMANDS = ["end-or-call-kbd-macro", "call-last-kbd-macro"];
 
-/** One attempt at a lesson: an Emacs window plus the progress through its steps. */
+const sameNames = (names: string[], buffers: { name: string }[]) =>
+  [...names].sort().join() === buffers.map((buffer) => buffer.name).sort().join();
+
+/** One attempt at a lesson: an Emacs plus the progress through its steps. */
 export class Session {
   readonly emacs: Emacs;
   stepIndex = 0;
@@ -17,7 +20,8 @@ export class Session {
     bindings: Record<string, () => void> = {},
   ) {
     const { text, point } = parsePoint(lesson.text);
-    this.emacs = new Emacs({ text, point: point ?? 0, killRing: lesson.killRing, bindings });
+    const { file = lesson.id, files, open, killRing } = lesson;
+    this.emacs = new Emacs({ text, point: point ?? 0, name: file, files, open, killRing, bindings });
   }
 
   get step(): Step | undefined {
@@ -60,8 +64,12 @@ export class Session {
 
   private reached(goal: Goal): boolean {
     const { emacs } = this;
-    // A running search or recording is not finished work.
-    if (emacs.search || emacs.isRecording) return false;
+    if (emacs.isBusy) return false;
+    if (goal.buffer !== undefined && emacs.buffer.name !== goal.buffer) return false;
+    if (goal.open && !sameNames(goal.open, emacs.buffers)) return false;
+    if (goal.windows && goal.windows.join() !== emacs.windows.map((window) => window.buffer.name).join()) return false;
+    if (goal.window !== undefined && emacs.windows.indexOf(emacs.window) !== goal.window) return false;
+    if (goal.asked !== undefined && emacs.describedKey !== goal.asked) return false;
     if (goal.text !== undefined) {
       const { text, point } = parsePoint(goal.text);
       if (emacs.text !== text || (point !== null && emacs.point !== point)) return false;

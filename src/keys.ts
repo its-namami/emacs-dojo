@@ -24,7 +24,7 @@ const NAMED: Record<string, string> = {
 const MODIFIERS = new Set(["Control", "Alt", "Shift", "Meta", "AltGraph", "CapsLock", "Fn", "NumLock", "OS"]);
 
 const SHIFTED: Record<string, string> = {
-  ",": "<", ".": ">", "<": ">", "/": "?", "-": "_", "2": "@", "9": "(", "0": ")", ";": ":", "'": '"',
+  ",": "<", ".": ">", "<": ">", "/": "?", "-": "_", "2": "@", "5": "%", "9": "(", "0": ")", ";": ":", "'": '"',
 };
 
 // What Option+letter types on a Mac, for browsers that cannot tell us the keyboard layout.

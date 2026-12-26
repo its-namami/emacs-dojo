@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BINDINGS } from "../src/commands";
 import { Emacs } from "../src/emacs";
 import { solutionKeys } from "../src/lessons";
 
@@ -91,4 +92,76 @@ describe("scrolling", () => {
     expect([emacs.top, emacs.lineAt(emacs.point)]).toEqual([8, 8]);
   });
   it("stops at the end", () => expect(run(text, "C-v C-v C-v C-v C-v").echo).toBe("End of buffer"));
+});
+
+describe("questions", () => {
+  it("completes names with TAB and shows the choices", () => {
+    const emacs = new Emacs({ text: "", files: { "tea.txt": "a", "team.txt": "b" } });
+    for (const key of solutionKeys("C-x C-f t TAB TAB")) emacs.press(key);
+    expect(emacs.prompt).toMatchObject({ input: "tea", note: "{tea.txt, team.txt}" });
+    emacs.press("C-g");
+    expect(emacs.prompt).toBeNull();
+    expect(emacs.buffer.name).toBe("practice");
+  });
+  it("runs commands by name", () => expect(run("|one", "M-x upcase-w RET").text).toBe("ONE"));
+  it("runs dojo keys in the middle of a question", () => {
+    let hints = 0;
+    const emacs = new Emacs({ text: "", bindings: { "C-c h": () => hints++ } });
+    for (const key of solutionKeys("M-x so C-c h rt")) emacs.press(key);
+    expect([hints, emacs.prompt?.input, emacs.echo]).toEqual([1, "sort", "M-x sort"]);
+  });
+  it("goes to a line", () => expect(show(run("|a\nb\nc", "M-g g 2 RET"))).toBe("a\n|b\nc"));
+});
+
+describe("query replace", () => {
+  it("replaces, skips and keeps capitals", () => expect(run("|Red red red RED", "M-% red RET blue RET y n !").text).toBe("Blue red blue BLUE"));
+  it("does not loop when the new text contains the old", () => expect(run("|a a", "M-% a RET aa RET !").text).toBe("aa aa"));
+  it("can delete", () => expect(run("|a-b-c", "M-% - RET RET !").text).toBe("abc"));
+  it("ends with other keys and runs them", () => expect(show(run("|a a", "M-% a RET b RET C-e"))).toBe("a a|"));
+  it("says when there is nothing to replace", () => expect(run("|a", "M-% x RET y RET").echo).toBe("Replaced 0 occurrences"));
+});
+
+describe("buffers and windows", () => {
+  const open = (keys: string) => {
+    const emacs = new Emacs({ text: "one", name: "a", files: { b: "two" }, open: ["b"] });
+    for (const key of solutionKeys(keys)) emacs.press(key);
+    return emacs;
+  };
+  const names = (emacs: Emacs) => emacs.windows.map((window) => window.buffer.name);
+  it("keeps text, undo and point per buffer", () => {
+    const emacs = open("x C-x b RET y C-x b RET");
+    expect(show(emacs)).toBe("x|one");
+    emacs.press("C-/");
+    expect(emacs.text).toBe("one");
+    expect(emacs.buffers.find((buffer) => buffer.name === "b")?.text).toBe("ytwo");
+  });
+  it("asks before it closes a changed buffer", () => {
+    expect(open("x C-x k RET no RET").buffers).toHaveLength(2);
+    expect(open("x C-x k RET yes RET").buffer.name).toBe("b");
+  });
+  it("never runs out of buffers", () => expect(open("C-x k RET C-x k RET").buffer.name).toBe("*scratch*"));
+  it("reads a closed file from disk again", () => expect(open("x C-x C-s C-x k RET C-x C-f a RET").text).toBe("xone"));
+  it("moves the point of the other window along", () => {
+    const emacs = open("C-e C-x 2 C-x o C-a xx");
+    expect(emacs.windows.map((window) => window.point)).toEqual([5, 2]);
+  });
+  it("survives undo and closing with two windows", () => {
+    expect(open("C-x 2 C-e abc C-x o C-e C-x o C-/ C-x o C-b").text).toBe("one");
+    expect(names(open("C-x 2 C-x k RET"))).toEqual(["b", "b"]);
+  });
+  it("refuses a third window and closing the last", () => {
+    expect(open("C-x 2 C-x 3").echo).toMatch(/too small/);
+    expect(open("C-x 0").echo).toMatch(/sole/);
+  });
+  it("explains keys in a read-only window", () => {
+    const emacs = open("C-h k C-x C-f C-x o");
+    expect(emacs.text).toMatch(/^C-x C-f runs the command find-file/);
+    emacs.press("z");
+    expect(emacs.echo).toMatch(/read-only/);
+    emacs.press("q");
+    expect(names(emacs)).toEqual(["a"]);
+  });
+  it("explains every key without crashing", () => {
+    for (const key of Object.keys(BINDINGS)) expect(open(`C-h k ${key}`).describedKey).toBe(key);
+  });
 });

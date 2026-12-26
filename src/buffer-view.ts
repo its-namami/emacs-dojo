@@ -1,14 +1,51 @@
-import type { Emacs } from "./emacs";
+import type { Emacs, Window } from "./emacs";
 
-/** Draws the visible lines. The buffer is plain HTML: nothing in it is editable. */
-export function drawBuffer(root: HTMLElement, emacs: Emacs, target: number | null): void {
-  const { region, match, searchQuery } = emacs;
-  const matches = findMatches(emacs.text, searchQuery);
+/** Draws all windows. They are plain HTML: nothing in them is editable. */
+export function drawWindows(root: HTMLElement, emacs: Emacs, target: number | null): void {
+  root.dataset.split = emacs.split;
+  root.replaceChildren(
+    ...emacs.windows.map((window) => {
+      const selected = window === emacs.window;
+      const node = document.createElement("div");
+      node.className = `window ${selected ? "selected" : ""}`;
+      node.append(drawText(emacs, window, selected ? target : null), drawModeline(emacs, window));
+      return node;
+    }),
+  );
+  root.querySelector(".point")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function drawModeline(emacs: Emacs, { buffer, point }: Window): HTMLElement {
+  const { name, text, savedText, markActive } = buffer;
+  const selected = buffer === emacs.buffer;
+  const changed = savedText !== null && text !== savedText;
+  const states = [markActive && "Region", emacs.isRecording && "Recording", selected && emacs.search && "Isearch"].filter(Boolean);
+  const before = text.slice(0, point).split("\n");
+
+  const node = document.createElement("div");
+  node.className = "modeline";
+  const label = document.createElement("span");
+  label.textContent = `${changed ? "**" : "--"}  ${name}  (${states.join(" ") || "Text"})`;
+  const position = document.createElement("span");
+  position.textContent = `L${before.length} C${before.at(-1)!.length}`;
+  node.append(label, position);
+  return node;
+}
+
+function drawText(emacs: Emacs, window: Window, target: number | null): HTMLElement {
+  const selected = window === emacs.window;
+  const { buffer, point, top } = window;
+  const lines = buffer.text.split("\n");
+  const region = selected ? emacs.region : null;
+  const match = selected ? emacs.match : null;
+  const matches = selected ? findMatches(buffer.text, emacs.searchQuery) : [];
   const inside = (range: { from: number; to: number } | null, at: number) =>
     range !== null && at >= range.from && at < range.to;
+  // While Emacs asks something, the cursor is in the echo area.
+  const pointClass = selected && !emacs.prompt ? "point" : "resting-point";
 
-  let position = emacs.lines.slice(0, emacs.top).reduce((sum, line) => sum + line.length + 1, 0);
-  const rows = emacs.lines.slice(emacs.top, emacs.top + emacs.rows).map((line) => {
+  let position = lines.slice(0, top).reduce((sum, line) => sum + line.length + 1, 0);
+  const rows = lines.slice(top, top + emacs.rows).map((line) => {
     const row = document.createElement("div");
     row.className = "row";
     // One extra cell for the line break, where the cursor can stand as well.
@@ -17,16 +54,18 @@ export function drawBuffer(root: HTMLElement, emacs: Emacs, target: number | nul
         inside(region, position) && "region",
         matches.some((range) => inside(range, position)) && "lazy-match",
         inside(match, position) && "match",
-        position === target && position !== emacs.point && "target",
-        position === emacs.point && "point",
+        position === target && position !== point && "target",
+        position === point && pointClass,
       ].filter(Boolean);
       appendCell(row, char === "\n" ? " " : char, classes.join(" "));
       position++;
     }
     return row;
   });
-  root.replaceChildren(...rows);
-  root.querySelector(".point")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const node = document.createElement("div");
+  node.className = "text";
+  node.append(...rows);
+  return node;
 }
 
 /** Neighbouring characters with the same look share one element. */

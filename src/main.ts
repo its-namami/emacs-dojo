@@ -1,5 +1,5 @@
 import "@fontsource-variable/jetbrains-mono";
-import { drawBuffer } from "./buffer-view";
+import { drawWindows } from "./buffer-view";
 import { KeyReader } from "./keys";
 import { lessons, solutionKeys, type Lesson } from "./lessons";
 import { browserKeys, canLockKeys, isMac, keyboard, markKeyHelp } from "./platform";
@@ -7,7 +7,7 @@ import { progress } from "./progress";
 import { Session } from "./session";
 import "./style.css";
 
-const CHECK_KEYS = ["C-f", "C-n", "C-w", "C-SPC", "C-@", "C-/", "M-f", "M-u", "M-<", "M-DEL", "<f3>", "<f4>"];
+const CHECK_KEYS = ["C-f", "C-n", "C-w", "C-SPC", "C-@", "C-/", "M-f", "M-u", "M-<", "M-DEL", "M-x", "M-%", "C-h", "<f3>", "<f4>"];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const buffer = $("buffer");
@@ -26,7 +26,7 @@ const appBindings: Record<string, () => void> = {
   "C-c r": () => openLesson(lessonIndex),
   "C-c h": showHint,
   "C-c k": () => openPanel(keyboardPanel),
-  "C-x b": () => openPanel(lessonsPanel),
+  "C-c l": () => openPanel(lessonsPanel),
 };
 
 // --- Lesson ---------------------------------------------------------------
@@ -50,13 +50,14 @@ function openLesson(index: number): void {
   say("");
   draw();
   buffer.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function pressInLesson(key: string): void {
   if (session.done || isLocked()) {
     // The text stays as it is; only app keys and Enter still work.
     if (key === "RET") return goOn();
-    if (!/^C-[cxg]$/.test(key) && !session.emacs.echo.endsWith("-")) return;
+    if (key !== "C-c" && !session.emacs.echo.endsWith("-")) return;
   }
   const { stepIndex } = session;
   const wasDone = session.done;
@@ -99,26 +100,22 @@ function showHint(): void {
 function say(message: string, kind = ""): void {
   $("feedback").className = `feedback ${kind}`;
   $("feedback").replaceChildren(...withKeys(message));
+  if (message) $("feedback").scrollIntoView({ block: "nearest" });
 }
 
 // --- Drawing --------------------------------------------------------------
 
 function draw(): void {
   const { emacs, lesson, done, stepIndex } = session;
-  drawBuffer(buffer, emacs, session.target);
+  drawWindows(buffer, emacs, session.target);
   $("frame").classList.toggle("done", done);
 
-  const line = emacs.lineAt(emacs.point);
-  const column = emacs.point - emacs.text.lastIndexOf("\n", emacs.point - 1) - 1;
-  const state = [emacs.markActive && "Region", emacs.isRecording && "Recording", emacs.search && "Isearch"].filter(Boolean);
-  $("modeline").textContent = `${emacs.text === emacs.savedText ? "--" : "**"}  ${lesson.id}  ${state.length ? `(${state.join(" ")})` : "(Text)"}`;
-  $("position").textContent = `L${line + 1} C${column}`;
-  $("echo").textContent = emacs.echo;
+  drawEcho();
 
   $("steps").replaceChildren(
     ...lesson.steps.map(({ task }, index) => {
       const state = index < stepIndex ? "done" : index === stepIndex ? "current" : "later";
-      return element("li", { class: state, ...(state === "current" ? { "aria-current": "step" } : {}) }, task);
+      return element("li", { class: state, ...(state === "current" ? { "aria-current": "step" } : {}) }, ...withKeys(task));
     }),
   );
 
@@ -134,6 +131,13 @@ function draw(): void {
   $("progress").textContent = `${progress.count} of ${lessons.length} done`;
   drawLock();
   drawNotice();
+}
+
+/** Shows messages and questions. A question has its own cursor. */
+function drawEcho(): void {
+  const { echo, prompt } = session.emacs;
+  $("echo").replaceChildren(echo);
+  if (prompt && !echo.endsWith("-")) $("echo").append(element("span", { class: "point" }, " "), ` ${prompt.note}`);
 }
 
 /** Keys this lesson needs but the browser keeps for itself. */
@@ -268,7 +272,8 @@ window.addEventListener(
     const key = reader.read(event);
     // Tab moves between buttons and links, and Enter or Space press the focused one.
     const onButton = event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
-    if (!key || key.endsWith("TAB") || (onButton && (key === "RET" || key === "SPC"))) return;
+    const completing = key === "TAB" && session.emacs.prompt && !openPanelElement();
+    if (!key || (key.endsWith("TAB") && !completing) || (onButton && (key === "RET" || key === "SPC"))) return;
     if (/^<f\d+>$/.test(key) && key !== "<f3>" && key !== "<f4>") return;
 
     event.preventDefault();

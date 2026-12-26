@@ -1,13 +1,39 @@
-// A small, DOM-free model of one Emacs window: buffer, point, mark, kill ring,
-// undo, incremental search and keyboard macros. Feed it keys with `press`.
+// A small, DOM-free model of Emacs: buffers, windows, files, kill ring, undo,
+// search, prompts and keyboard macros. Feed it keys with `press`.
+
+import { BINDINGS, COMMANDS, PREFIXES } from "./commands";
 
 type Change = { at: number; removed: string; inserted: string };
 type UndoGroup = { changes: Change[]; before: number; after: number };
 type SearchStep = { query: string; from: number; to: number; point: number; failing: boolean; wrapped: boolean };
 type Search = { backward: boolean; origin: number; steps: SearchStep[] };
 
+type Buffer = {
+  name: string;
+  text: string;
+  /** What is on disk. null for buffers without a file, such as *Help*. */
+  savedText: string | null;
+  mark: number | null;
+  markActive: boolean;
+  undoGroups: UndoGroup[];
+  undoNext: number;
+  /** Where the cursor was when the buffer was last shown. */
+  point: number;
+};
+
+/** Two windows can show the same buffer, each with its own point. */
+export type Window = { buffer: Buffer; point: number; /** First visible line. */ top: number };
+
+type Prompt = { label: string; input: string; note: string; choices: string[]; accept: (input: string) => void };
+type Replacing = { from: string; to: string; at: number; count: number };
+
 export type EmacsOptions = {
   text: string;
+  name?: string;
+  /** Files on the pretend disk, by name. */
+  files?: Record<string, string>;
+  /** Names of files that are already open in the background. */
+  open?: string[];
   point?: number;
   rows?: number;
   killRing?: string[];
@@ -19,23 +45,32 @@ export type EmacsOptions = {
 class Signal extends Error {}
 
 const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
-const capitalize = (text: string) => {
-  const first = text.search(/[\p{L}\p{N}]/u);
-  return first < 0 ? text : text.slice(0, first) + text[first].toUpperCase() + text.slice(first + 1).toLowerCase();
-};
+const newBuffer = (name: string, text: string, savedText: string | null, point = 0): Buffer => ({
+  name, text, savedText, point, mark: null, markActive: false, undoGroups: [], undoNext: 0,
+});
+
+/** Like Emacs: "Red" becomes "Blue" when "red" is replaced with "blue". */
+function matchCase(replacement: string, replaced: string): string {
+  if (replaced.length > 1 && replaced === replaced.toUpperCase() && replaced !== replaced.toLowerCase()) return replacement.toUpperCase();
+  if (replaced[0] !== replaced[0].toLowerCase()) return replacement[0].toUpperCase() + replacement.slice(1);
+  return replacement;
+}
 
 export class Emacs {
-  text: string;
-  point: number;
-  mark: number | null = null;
-  markActive = false;
+  /** Most recently used first. */
+  buffers: Buffer[];
+  /** One or two. */
+  windows: Window[];
+  window: Window;
+  split: "below" | "right" = "below";
+  readonly files: Record<string, string>;
   killRing: string[];
   echo = "";
-  /** First visible line. */
-  top = 0;
-  readonly rows: number;
   search: Search | null = null;
-  savedText: string;
+  prompt: Prompt | null = null;
+  replacing: Replacing | null = null;
+  /** The key last looked up with `C-h k`. */
+  describedKey = "";
   /** Name of the command run by the last key, or "" if there was none. */
   lastCommand = "";
 
@@ -43,24 +78,50 @@ export class Emacs {
   private command = "";
   private goalColumn = 0;
   private yankIndex = 0;
-  private undoGroups: UndoGroup[] = [];
-  private undoNext = 0;
   private changes: Change[] = [];
   private lastQuery = "";
   private recording: string[] | null = null;
   private macro: string[] = [];
   private replaying = false;
   private failed = false;
+  private describing = false;
+  private readonly frameRows: number;
   private readonly appBindings: Record<string, () => void>;
 
   constructor(options: EmacsOptions) {
-    this.text = options.text;
-    this.savedText = options.text;
-    this.point = options.point ?? 0;
-    this.rows = options.rows ?? 10;
+    const { text, name = "practice", files = {}, open = [] } = options;
+    this.files = { ...files, [name]: text };
+    this.buffers = [name, ...open].map((file) => newBuffer(file, this.files[file], this.files[file]));
+    this.window = { buffer: this.buffers[0], point: options.point ?? 0, top: 0 };
+    this.windows = [this.window];
+    this.frameRows = options.rows ?? 10;
     this.killRing = [...(options.killRing ?? [])];
     this.appBindings = options.bindings ?? {};
     this.keepPointVisible();
+  }
+
+  // The buffer and window that have the cursor.
+  get buffer(): Buffer { return this.window.buffer; }
+  get text(): string { return this.buffer.text; }
+  set text(text: string) { this.buffer.text = text; }
+  get savedText(): string | null { return this.buffer.savedText; }
+  get mark(): number | null { return this.buffer.mark; }
+  set mark(mark: number | null) { this.buffer.mark = mark; }
+  get markActive(): boolean { return this.buffer.markActive; }
+  set markActive(active: boolean) { this.buffer.markActive = active; }
+  get point(): number { return this.window.point; }
+  set point(point: number) { this.window.point = point; }
+  get top(): number { return this.window.top; }
+  set top(top: number) { this.window.top = top; }
+
+  /** Lines that fit in each window. A second mode line takes up space as well. */
+  get rows(): number {
+    return this.windows.length === 2 && this.split === "below" ? Math.floor(this.frameRows / 2) - 1 : this.frameRows;
+  }
+
+  /** Something is half finished: a search, a question, a recording. */
+  get isBusy(): boolean {
+    return Boolean(this.search || this.prompt || this.replacing || this.recording || this.describing);
   }
 
   get region(): { from: number; to: number } | null {
@@ -68,13 +129,14 @@ export class Emacs {
     return { from: Math.min(this.mark, this.point), to: Math.max(this.mark, this.point) };
   }
 
-  get match(): SearchStep | null {
+  get match(): { from: number; to: number } | null {
+    if (this.replacing) return { from: this.replacing.at, to: this.replacing.at + this.replacing.from.length };
     const step = this.search?.steps.at(-1);
     return step?.query && !step.failing ? step : null;
   }
 
   get searchQuery(): string {
-    return this.search?.steps.at(-1)?.query ?? "";
+    return this.replacing?.from ?? this.search?.steps.at(-1)?.query ?? "";
   }
 
   get isRecording(): boolean {
@@ -94,7 +156,9 @@ export class Emacs {
     this.recording?.push(key);
     this.failed = false;
     this.echo = "";
-    if (this.search && this.searchKey(key)) {
+    // Keys that start with C-c belong to the dojo, even in the middle of a question.
+    const forDojo = key === "C-c" || this.prefix === "C-c";
+    if (!forDojo && this.modeKey(key)) {
       this.keepPointVisible();
       return this.lastCommand;
     }
@@ -103,10 +167,16 @@ export class Emacs {
     if (sequence === null) return null;
 
     const name = BINDINGS[sequence];
-    if (this.appBindings[sequence]) {
+    if (this.describing) {
+      this.describing = false;
+      this.run("describe-key", () => this.showKeyHelp(sequence));
+    } else if (this.appBindings[sequence]) {
       this.appBindings[sequence]();
+      this.showPrompt();
     } else if (name) {
-      this.run(name, COMMANDS[name]);
+      this.run(name, COMMANDS[name].run);
+    } else if (sequence === "q" && this.buffer.name === "*Help*") {
+      this.run("quit-window", () => this.quitWindow());
     } else if (sequence === "SPC" || [...sequence].length === 1) {
       this.run("self-insert-command", (emacs) => emacs.insert(sequence === "SPC" ? " " : sequence));
     } else {
@@ -119,11 +189,18 @@ export class Emacs {
 
   // --- Reading keys -------------------------------------------------------
 
+  /** Handles keys that mean something else for the moment. Returns false for normal keys. */
+  private modeKey(key: string): boolean {
+    if (this.prompt) return this.promptKey(key);
+    if (this.replacing) return this.replaceKey(key);
+    return this.search !== null && this.searchKey(key);
+  }
+
   /** Combines prefixes with `key`. Returns null while a sequence is incomplete. */
   private resolve(key: string): string | null {
     const prefix = this.prefix;
     this.prefix = "";
-    if (key === "C-g") return "C-g";
+    if (key === "C-g" && !this.describing) return "C-g";
 
     let sequence = prefix ? `${prefix} ${key}` : key;
     if (prefix.endsWith("ESC")) {
@@ -135,7 +212,7 @@ export class Emacs {
         sequence = `${sequence ? `${sequence} ` : ""}M-${key.length === 1 ? key.toLowerCase() : key}`;
       }
     }
-    if (sequence === "C-x" || sequence === "C-c" || sequence.endsWith("ESC")) {
+    if (PREFIXES.includes(sequence) || sequence.endsWith("ESC")) {
       this.prefix = sequence;
       this.echo = `${sequence}-`;
       return null;
@@ -153,7 +230,8 @@ export class Emacs {
       this.fail(error.message);
     }
     if (this.changes.length > 0) this.commitChanges(before);
-    this.lastCommand = name;
+    // Not always `name`: M-x runs another command inside this one.
+    this.lastCommand = this.command;
   }
 
   private fail(message: string): void {
@@ -249,34 +327,48 @@ export class Emacs {
     this.top = Math.max(0, this.lineAt(this.point) - Math.floor(this.rows / 2));
   }
 
+  gotoLine(): void {
+    this.ask("Goto line: ", (input) => {
+      const line = Number.parseInt(input, 10);
+      if (!(line > 0)) throw new Signal("Please enter a number");
+      if (!this.markActive) this.mark = this.point;
+      this.point = this.startOfLineNumber(Math.min(line, this.lines.length) - 1);
+    });
+  }
+
   private keepPointVisible(): void {
-    const line = this.lineAt(this.point);
-    if (line < this.top || line >= this.top + this.rows) this.recenter();
-    this.top = Math.min(this.top, this.lines.length - 1);
+    for (const window of this.windows) {
+      const lines = window.buffer.text.slice(0, window.point).split("\n").length - 1;
+      if (lines < window.top || lines >= window.top + this.rows) window.top = Math.max(0, lines - Math.floor(this.rows / 2));
+    }
   }
 
   // --- Changing text ------------------------------------------------------
 
   private replace(from: number, to: number, inserted: string): void {
     const removed = this.text.slice(from, to);
+    if (this.buffer.name === "*Help*") throw new Signal("Buffer is read-only: *Help*");
     if (removed === inserted) return;
     this.text = this.text.slice(0, from) + inserted + this.text.slice(to);
     this.changes.push({ at: from, removed, inserted });
-    if (this.mark !== null && this.mark > from) {
-      this.mark = this.mark >= to ? this.mark + inserted.length - removed.length : from;
+    const shift = (position: number) =>
+      position <= from ? position : position >= to ? position + inserted.length - removed.length : from;
+    if (this.mark !== null) this.mark = shift(this.mark);
+    for (const window of this.windows) {
+      if (window !== this.window && window.buffer === this.buffer) window.point = shift(window.point);
     }
     this.markActive = false;
   }
 
   /** Stores the changes of one command as one undo step. Typing is grouped. */
   private commitChanges(before: number): void {
-    const last = this.undoGroups.at(-1);
+    const last = this.buffer.undoGroups.at(-1);
     const typing = this.command === "self-insert-command";
     if (typing && last && this.lastCommand === this.command && last.changes.length < 20) {
       last.changes.push(...this.changes);
       last.after = this.point;
     } else {
-      this.undoGroups.push({ changes: this.changes, before, after: this.point });
+      this.buffer.undoGroups.push({ changes: this.changes, before, after: this.point });
     }
     this.changes = [];
   }
@@ -285,6 +377,19 @@ export class Emacs {
     const at = this.point;
     this.replace(at, at, text);
     this.point = at + text.length;
+  }
+
+  openLine(): void {
+    this.replace(this.point, this.point, "\n");
+  }
+
+  sortLines(): void {
+    const { from, to } = this.markedText();
+    const start = this.lineStart(from);
+    // A region that ends at the start of a line does not include that line.
+    const end = to > start && this.text[to - 1] === "\n" ? to - 1 : this.lineEnd(to);
+    const lines = this.text.slice(start, end).split("\n");
+    this.replace(start, end, lines.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join("\n"));
   }
 
   deleteChar(): void {
@@ -319,26 +424,22 @@ export class Emacs {
    * command breaks the chain, undo starts undoing the undos.
    */
   undo(): void {
-    if (!this.previousWas("undo")) this.undoNext = this.undoGroups.length;
-    const group = this.undoGroups[this.undoNext - 1];
+    if (!this.previousWas("undo")) this.buffer.undoNext = this.buffer.undoGroups.length;
+    const group = this.buffer.undoGroups[this.buffer.undoNext - 1];
     if (!group) throw new Signal("No further undo information");
-    this.undoNext--;
+    this.buffer.undoNext--;
     const inverse = [...group.changes]
       .reverse()
       .map(({ at, removed, inserted }) => ({ at, removed: inserted, inserted: removed }));
     for (const { at, removed, inserted } of inverse) {
       this.text = this.text.slice(0, at) + inserted + this.text.slice(at + removed.length);
     }
-    this.undoGroups.push({ changes: inverse, before: group.after, after: group.before });
+    this.buffer.undoGroups.push({ changes: inverse, before: group.after, after: group.before });
     this.point = group.before;
     if (this.mark !== null) this.mark = Math.min(this.mark, this.text.length);
+    for (const window of this.windows) window.point = Math.min(window.point, window.buffer.text.length);
     this.markActive = false;
     this.echo = "Undo";
-  }
-
-  save(): void {
-    this.echo = this.text === this.savedText ? "(No changes need to be saved)" : "Wrote ~/dojo";
-    this.savedText = this.text;
   }
 
   // --- Killing and yanking ------------------------------------------------
@@ -434,6 +535,249 @@ export class Emacs {
     this.markActive = false;
     this.recording = null;
     throw new Signal("Quit");
+  }
+
+  // --- Questions in the echo area ------------------------------------------
+
+  private ask(label: string, accept: (input: string) => void, choices: string[] = []): void {
+    this.prompt = { label, accept, choices, input: "", note: "" };
+    this.showPrompt();
+  }
+
+  private showPrompt(): void {
+    if (this.prompt) this.echo = this.prompt.label + this.prompt.input;
+  }
+
+  private promptKey(key: string): boolean {
+    const prompt = this.prompt!;
+    prompt.note = "";
+    if (key === "RET") {
+      this.prompt = null;
+      this.run("exit-minibuffer", () => prompt.accept(prompt.input));
+      return true;
+    }
+    if (key === "C-g") {
+      this.prompt = null;
+      this.fail("Quit");
+      this.lastCommand = "abort-minibuffers";
+      return true;
+    }
+    this.lastCommand = "";
+    if (key === "TAB") {
+      this.complete(prompt);
+      this.lastCommand = "minibuffer-complete";
+    } else if (key === "DEL") {
+      prompt.input = prompt.input.slice(0, -1);
+    } else if (key === "SPC" || [...key].length === 1) {
+      prompt.input += key === "SPC" ? " " : key;
+    }
+    this.showPrompt();
+    return true;
+  }
+
+  /** Extends the input as far as all choices agree. */
+  private complete(prompt: Prompt): void {
+    const found = prompt.choices.filter((choice) => choice.startsWith(prompt.input));
+    if (found.length === 0) {
+      prompt.note = "[No match]";
+      return;
+    }
+    let common = found[0];
+    while (!found.every((choice) => choice.startsWith(common))) common = common.slice(0, -1);
+    if (common === prompt.input) prompt.note = found.length === 1 ? "[Sole completion]" : `{${found.slice(0, 4).join(", ")}${found.length > 4 ? ", ..." : ""}}`;
+    prompt.input = common;
+  }
+
+  /** The choice that is meant, also if it was not typed to the end. */
+  private pick(input: string, choices: string[]): string {
+    const found = choices.filter((choice) => choice.startsWith(input));
+    if (choices.includes(input)) return input;
+    if (found.length !== 1) throw new Signal(`${input} [No match]`);
+    return found[0];
+  }
+
+  runByName(): void {
+    const names = Object.keys(COMMANDS).sort();
+    this.ask("M-x ", (input) => {
+      const name = this.pick(input, names);
+      this.run(name, COMMANDS[name].run);
+    }, names);
+  }
+
+  // --- Help ---------------------------------------------------------------
+
+  describeKey(): void {
+    this.describing = true;
+    this.echo = "Describe key: ";
+  }
+
+  private showKeyHelp(key: string): void {
+    const name = BINDINGS[key] ?? (key === "SPC" || [...key].length === 1 ? "self-insert-command" : "");
+    this.describedKey = key;
+    if (this.appBindings[key]) throw new Signal(`${key} belongs to the dojo, not to Emacs`);
+    if (!name) throw new Signal(`${key} is undefined`);
+    const does = COMMANDS[name]?.does ?? "Types the character.";
+    this.buffers = this.buffers.filter((buffer) => buffer.name !== "*Help*");
+    const help = newBuffer("*Help*", `${key} runs the command ${name}.\n\n${does}`, null);
+    this.buffers.push(help);
+    if (this.windows.length === 1) this.splitWindow("below");
+    const other = this.windows.find((window) => window !== this.window)!;
+    Object.assign(other, { buffer: help, point: 0, top: 0 });
+    this.echo = "Type C-x 1 to close the help window";
+  }
+
+  private quitWindow(): void {
+    if (this.windows.length > 1) this.deleteWindow();
+    else this.show(this.otherBuffer());
+  }
+
+  // --- Files and buffers --------------------------------------------------
+
+  findFile(): void {
+    this.ask("Find file: ~/dojo/", (name) => {
+      if (!name) throw new Signal("Type the name of a file");
+      let buffer = this.buffers.find((candidate) => candidate.name === name);
+      if (!buffer) {
+        const isNew = this.files[name] === undefined;
+        buffer = newBuffer(name, this.files[name] ?? "", this.files[name] ?? "");
+        if (isNew) this.echo = "(New file)";
+      }
+      this.show(buffer);
+    }, Object.keys(this.files));
+  }
+
+  save(): void {
+    const { name, text, savedText } = this.buffer;
+    if (savedText === null) throw new Signal(`${name} has no file`);
+    this.echo = text === savedText ? "(No changes need to be saved)" : `Wrote ~/dojo/${name}`;
+    this.buffer.savedText = this.files[name] = text;
+  }
+
+  /** The buffer used last, preferably one that is not visible already. */
+  private otherBuffer(): Buffer {
+    const others = this.buffers.filter((buffer) => buffer !== this.buffer);
+    const hidden = others.find((buffer) => !this.windows.some((window) => window.buffer === buffer));
+    return hidden ?? others[0] ?? newBuffer("*scratch*", "", null);
+  }
+
+  private show(buffer: Buffer, window = this.window): void {
+    window.buffer.point = window.point;
+    Object.assign(window, { buffer, point: Math.min(buffer.point, buffer.text.length), top: 0 });
+    this.buffers = [buffer, ...this.buffers.filter((other) => other !== buffer)];
+  }
+
+  switchBuffer(): void {
+    const other = this.otherBuffer();
+    this.ask(`Switch to buffer (default ${other.name}): `, (name) => {
+      this.show(name ? this.buffers.find((buffer) => buffer.name === name) ?? newBuffer(name, "", null) : other);
+    }, this.buffers.map((buffer) => buffer.name));
+  }
+
+  killBuffer(): void {
+    const names = this.buffers.map((buffer) => buffer.name);
+    this.ask(`Kill buffer (default ${this.buffer.name}): `, (input) => {
+      const name = input ? this.pick(input, names) : this.buffer.name;
+      const buffer = this.buffers.find((candidate) => candidate.name === name)!;
+      if (buffer.savedText === null || buffer.text === buffer.savedText) return this.close(buffer);
+      this.ask(`Buffer ${name} modified; kill anyway? (yes or no) `, (answer) => {
+        if (answer === "yes") this.close(buffer);
+      }, ["yes", "no"]);
+    }, names);
+  }
+
+  private close(buffer: Buffer): void {
+    this.buffers = this.buffers.filter((other) => other !== buffer);
+    const next = this.otherBuffer();
+    for (const window of this.windows) if (window.buffer === buffer) this.show(next, window);
+  }
+
+  // --- Windows ------------------------------------------------------------
+
+  splitWindow(direction: "below" | "right"): void {
+    if (this.windows.length > 1) throw new Signal("Window too small for splitting");
+    this.split = direction;
+    this.windows.push({ ...this.window });
+  }
+
+  otherWindow(): void {
+    if (this.windows.length === 1) throw new Signal("No other window to select");
+    this.window = this.windows.find((window) => window !== this.window)!;
+  }
+
+  deleteWindow(): void {
+    if (this.windows.length === 1) throw new Signal("Attempt to delete sole ordinary window");
+    this.otherWindow();
+    this.deleteOtherWindows();
+  }
+
+  deleteOtherWindows(): void {
+    this.windows = [this.window];
+  }
+
+  // --- Query replace ------------------------------------------------------
+
+  queryReplace(): void {
+    this.ask("Query replace: ", (from) => {
+      if (!from) throw new Signal("Type the text to replace");
+      this.ask(`Query replace ${from} with: `, (to) => {
+        this.replacing = { from, to, at: this.point, count: 0 };
+        this.nextReplacement(this.point);
+      });
+    });
+  }
+
+  /** Returns false if the key ends the replacing and still has to run. */
+  private replaceKey(key: string): boolean {
+    const { at, from } = this.replacing!;
+    if (key === "C-g") {
+      this.replacing = null;
+      this.fail("Quit");
+      this.lastCommand = "keyboard-quit";
+      return true;
+    }
+    const actions: Record<string, () => void> = {
+      y: () => this.nextReplacement(this.replaceMatch()),
+      n: () => this.nextReplacement(at + from.length),
+      "!": () => {
+        while (this.replacing) this.nextReplacement(this.replaceMatch());
+      },
+      ".": () => {
+        this.replaceMatch();
+        this.endReplacing();
+      },
+      q: () => this.endReplacing(),
+    };
+    const action = actions[{ SPC: "y", DEL: "n", RET: "q" }[key] ?? key];
+    this.run("query-replace", action ?? actions.q);
+    return action !== undefined;
+  }
+
+  /** Returns where the search goes on. */
+  private replaceMatch(): number {
+    const replacing = this.replacing!;
+    const { at, from, to } = replacing;
+    const keepCase = to && from + to === (from + to).toLowerCase();
+    const inserted = keepCase ? matchCase(to, this.text.slice(at, at + from.length)) : to;
+    this.replace(at, at + from.length, inserted);
+    this.point = at + inserted.length;
+    replacing.count++;
+    return this.point;
+  }
+
+  private nextReplacement(start: number): void {
+    const { from, to } = this.replacing!;
+    const text = from === from.toLowerCase() ? this.text.toLowerCase() : this.text;
+    const at = text.indexOf(from, start);
+    if (at < 0) return this.endReplacing();
+    this.replacing!.at = at;
+    this.point = at + from.length;
+    this.echo = `Replace ${from} with ${to}? (y, n, !, q)`;
+  }
+
+  private endReplacing(): void {
+    const { count } = this.replacing!;
+    this.replacing = null;
+    this.echo = `Replaced ${count} occurrence${count === 1 ? "" : "s"}`;
   }
 
   // --- Incremental search -------------------------------------------------
@@ -563,94 +907,3 @@ export class Emacs {
     this.replaying = false;
   }
 }
-
-const COMMANDS: Record<string, (emacs: Emacs) => void> = {
-  "forward-char": (e) => e.moveChar(1),
-  "backward-char": (e) => e.moveChar(-1),
-  "next-line": (e) => e.moveLine(1),
-  "previous-line": (e) => e.moveLine(-1),
-  "move-beginning-of-line": (e) => e.moveToLineStart(),
-  "move-end-of-line": (e) => e.moveToLineEnd(),
-  "forward-word": (e) => e.moveWord(1),
-  "backward-word": (e) => e.moveWord(-1),
-  "scroll-up-command": (e) => e.scroll(1),
-  "scroll-down-command": (e) => e.scroll(-1),
-  "beginning-of-buffer": (e) => e.moveToBufferEdge("start"),
-  "end-of-buffer": (e) => e.moveToBufferEdge("end"),
-  "recenter-top-bottom": (e) => e.recenter(),
-  newline: (e) => e.insert("\n"),
-  "delete-char": (e) => e.deleteChar(),
-  "delete-backward-char": (e) => e.deleteBackward(),
-  "transpose-chars": (e) => e.transposeChars(),
-  "upcase-word": (e) => e.changeWord((word) => word.toUpperCase()),
-  "downcase-word": (e) => e.changeWord((word) => word.toLowerCase()),
-  "capitalize-word": (e) => e.changeWord(capitalize),
-  "kill-line": (e) => e.killLine(),
-  "kill-word": (e) => e.killWord(1),
-  "backward-kill-word": (e) => e.killWord(-1),
-  "kill-region": (e) => e.killRegion(),
-  "kill-ring-save": (e) => e.copyRegion(),
-  yank: (e) => e.yank(),
-  "yank-pop": (e) => e.yankPop(),
-  undo: (e) => e.undo(),
-  "set-mark-command": (e) => e.toggleMark(),
-  "exchange-point-and-mark": (e) => e.exchangePointAndMark(),
-  "mark-whole-buffer": (e) => e.markWholeBuffer(),
-  "keyboard-quit": (e) => e.quit(),
-  "isearch-forward": (e) => e.startSearch(false),
-  "isearch-backward": (e) => e.startSearch(true),
-  "save-buffer": (e) => e.save(),
-  "start-kbd-macro": (e) => e.startMacro(),
-  "end-kbd-macro": (e) => e.endMacro(2),
-  "end-or-call-kbd-macro": (e) => e.endOrCallMacro(),
-  "call-last-kbd-macro": (e) => e.callMacro(),
-};
-
-const BINDINGS: Record<string, string> = {
-  "C-f": "forward-char",
-  "C-b": "backward-char",
-  "C-n": "next-line",
-  "C-p": "previous-line",
-  "C-a": "move-beginning-of-line",
-  "C-e": "move-end-of-line",
-  "M-f": "forward-word",
-  "M-b": "backward-word",
-  "C-v": "scroll-up-command",
-  "M-v": "scroll-down-command",
-  "M-<": "beginning-of-buffer",
-  "M->": "end-of-buffer",
-  "C-l": "recenter-top-bottom",
-  RET: "newline",
-  "C-d": "delete-char",
-  "<delete>": "delete-char",
-  DEL: "delete-backward-char",
-  "C-t": "transpose-chars",
-  "M-u": "upcase-word",
-  "M-l": "downcase-word",
-  "M-c": "capitalize-word",
-  "C-k": "kill-line",
-  "M-d": "kill-word",
-  "M-DEL": "backward-kill-word",
-  "C-w": "kill-region",
-  "M-w": "kill-ring-save",
-  "C-y": "yank",
-  "M-y": "yank-pop",
-  "C-/": "undo",
-  "C-_": "undo",
-  "C-x u": "undo",
-  "C-SPC": "set-mark-command",
-  "C-@": "set-mark-command",
-  // Not in Emacs. A way out when the system keeps C-SPC for itself.
-  "C-2": "set-mark-command",
-  "C-x C-x": "exchange-point-and-mark",
-  "C-x h": "mark-whole-buffer",
-  "C-g": "keyboard-quit",
-  "C-s": "isearch-forward",
-  "C-r": "isearch-backward",
-  "C-x C-s": "save-buffer",
-  "C-x (": "start-kbd-macro",
-  "C-x )": "end-kbd-macro",
-  "C-x e": "call-last-kbd-macro",
-  "<f3>": "start-kbd-macro",
-  "<f4>": "end-or-call-kbd-macro",
-};
