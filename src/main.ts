@@ -2,12 +2,12 @@ import "@fontsource-variable/jetbrains-mono";
 import { drawWindows } from "./buffer-view";
 import { KeyReader } from "./keys";
 import { lessons, solutionKeys, type Lesson } from "./lessons";
-import { browserKeys, canLockKeys, isMac, keyboard, markKeyHelp } from "./platform";
+import { browserKeys, canLockKeys, isDesktop, isMac, keyboard, markKeyHelp } from "./platform";
 import { progress } from "./progress";
 import { Session } from "./session";
 import "./style.css";
 
-const CHECK_KEYS = ["C-f", "C-n", "C-w", "C-SPC", "C-@", "C-/", "M-f", "M-u", "M-<", "M-DEL", "M-x", "M-%", "C-h", "<f3>", "<f4>"];
+const CHECK_KEYS = ["C-f", "C-n", "C-w", "C-t", "C-SPC", "C-@", "C-/", "M-f", "M-u", "M-<", "M-DEL", "M-x", "M-%", "<f3>", "<f4>"];
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const buffer = $("buffer");
@@ -140,11 +140,13 @@ function drawEcho(): void {
   if (prompt && !echo.endsWith("-")) $("echo").append(element("span", { class: "point" }, " "), ` ${prompt.note}`);
 }
 
-/** Keys this lesson needs but the browser keeps for itself. */
+/** Keys the browser keeps for itself right now. In full screen we get them all. */
+const keptKeys = () => (document.fullscreenElement ? [] : Object.keys(browserKeys));
+
+/** The ones among them that this lesson needs. */
 function blockedKeys(lesson: Lesson): string[] {
-  if (document.fullscreenElement) return [];
   const needed = lesson.steps.flatMap((step) => solutionKeys(step.solution));
-  return Object.keys(browserKeys).filter((key) => needed.includes(key));
+  return keptKeys().filter((key) => needed.includes(key));
 }
 
 const isLocked = () => !session.done && blockedKeys(session.lesson).length > 0;
@@ -154,12 +156,11 @@ function drawLock(): void {
   const locked = isLocked();
   $("lock").hidden = !locked;
   $("frame").classList.toggle("locked", locked);
-  $("unlock").hidden = !canLockKeys;
   if (!locked) return;
   const keys = blocked.map((key) => `\`${key}\``).join(" and ");
   const effects = blocked.map((key) => `\`${key}\` ${browserKeys[key]}`).join(" and ");
   $("lock-title").replaceChildren(...withKeys(`Uh-oh, ${keys} ${blocked.length > 1 ? "are" : "is"} blocked`));
-  $("lock-reason").replaceChildren(...withKeys(`In this browser, ${effects}, so the dojo cannot use it. The desktop app gets every key.`));
+  $("lock-reason").replaceChildren(...withKeys(`In this browser, ${effects}, so the dojo cannot use it. ${canLockKeys ? "Full screen gives us every key." : "The desktop app gets every key."}`));
 }
 
 function drawNotice(): void {
@@ -246,13 +247,20 @@ function pressInLessonList(key: string): void {
 }
 
 function drawKeyboardCheck(): void {
+  const kept = keptKeys();
   $("check-keys").replaceChildren(
-    ...CHECK_KEYS.map((key) => element("li", { "data-key": key }, key.replace(/^<f(\d)>$/, "F$1"))),
+    ...CHECK_KEYS.map((key) => {
+      const label = key.replace(/^<f(\d)>$/, "F$1");
+      if (!kept.includes(key)) return element("li", { "data-key": key }, label);
+      return element("li", { class: "locked", "aria-label": `${key}, blocked: ${browserKeys[key]}` }, label);
+    }),
   );
   $("check-last").textContent = "Waiting for a key";
-  const reserved = Object.keys(browserKeys);
-  const blocked = reserved.length > 0 ? `This browser keeps ${reserved.join(", ")} for itself. The desktop app gets them. ` : "";
-  $("check-help").textContent = `${blocked}${markKeyHelp} C-@ is Ctrl+Shift+2 on a US keyboard.`;
+  $("check-locked").hidden = kept.length === 0;
+  $("check-effects").replaceChildren(
+    ...withKeys(`Do not press the locked keys here: ${kept.map((key) => `\`${key}\` ${browserKeys[key]}`).join(", ")}.`),
+  );
+  $("check-help").textContent = `${markKeyHelp} C-@ is Ctrl+Shift+2 on a US keyboard.`;
 }
 
 function pressInKeyboardCheck(key: string): void {
@@ -289,10 +297,20 @@ window.addEventListener(
 // Clicking a button must not take the keyboard away from the buffer.
 window.addEventListener("mousedown", (event) => event.preventDefault());
 window.addEventListener("focus", () => void reader.refresh(keyboard));
-document.addEventListener("fullscreenchange", draw);
+document.addEventListener("fullscreenchange", () => {
+  draw();
+  if (openPanelElement() === keyboardPanel) drawKeyboardCheck();
+  if (openPanelElement() === lessonsPanel) drawLessonList();
+});
+
+// Full screen is the shortest way to every key. Without it, the desktop app is.
+document.querySelectorAll<HTMLElement>("[data-unlock]").forEach((button) => {
+  button.hidden = !canLockKeys;
+  button.addEventListener("click", () => void enterFullScreen());
+});
+document.querySelectorAll("[data-app]").forEach((link) => link.classList.toggle("primary", !canLockKeys));
 
 nextButton.addEventListener("click", goOn);
-$("unlock").addEventListener("click", () => void enterFullScreen());
 $("hint").addEventListener("click", showHint);
 $("reset").addEventListener("click", () => openLesson(lessonIndex));
 $("previous").addEventListener("click", () => openLesson(lessonIndex - 1));
@@ -300,5 +318,6 @@ $("open-lessons").addEventListener("click", () => openPanel(lessonsPanel));
 $("open-keyboard").addEventListener("click", () => openPanel(keyboardPanel));
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", closePanel));
 
+if (isDesktop) document.title = "Emacs Dojo";
 void reader.refresh(keyboard);
 openLesson(lessonIndex);

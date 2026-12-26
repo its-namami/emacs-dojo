@@ -63,6 +63,9 @@ button.link { border-color: transparent; color: var(--soft); }
 }
 .brand { font: 600 15px var(--mono); }
 .topbar-tools { display: flex; align-items: center; gap: 4px; }
+.github { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; color: var(--soft); }
+.github:hover { background: var(--raised); color: var(--text); }
+.github svg { width: 20px; fill: currentColor; }
 .progress { margin-right: 12px; color: var(--muted); font-size: 14px; }
 
 /* Lesson */
@@ -147,19 +150,25 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
 .lesson-list h3 { margin-bottom: 4px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .lesson-list button { position: relative; display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 30px 0 10px; border-color: transparent; text-align: left; }
 .lesson-list button.done::after { content: "✓"; position: absolute; right: 10px; color: var(--green); }
-.lesson-list button.locked::after { content: ""; position: absolute; right: 9px; width: 14px; height: 14px; background: var(--amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3'/%3E%3Crect x='4' y='11' width='16' height='10' rx='2' fill='black'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lesson-list button.locked::after, .check-keys .locked::after { content: ""; width: 14px; height: 14px; background: var(--amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3'/%3E%3Crect x='4' y='11' width='16' height='10' rx='2' fill='black'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lesson-list button.locked::after { position: absolute; right: 9px; }
 .lesson-list button.current { background: var(--raised); }
 .number { width: 30px; color: var(--muted); font: 13px var(--mono); }
 .check-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin: 16px 0; }
 .check-keys li { padding: 10px; border: 1px solid var(--line); border-radius: 6px; text-align: center; font: 500 15px var(--mono); font-variant-ligatures: none; }
 .check-keys .received { border-color: var(--green); background: #28483a; color: var(--text); }
+.check-keys .locked { display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--amber); color: var(--amber); }
+.check-locked { margin-bottom: 16px; padding: 14px 16px; border: 1px solid var(--amber); border-radius: 8px; color: var(--text); }
+.check-locked .lock-actions { justify-content: flex-start; margin-top: 12px; }
 .check-last { color: var(--text); font-family: var(--mono); }
 .check-help { margin-top: 12px; font-size: 14px; }
 
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; padding: 8px 20px; }
   .topbar-tools kbd, .actions kbd { display: none; }
-  .topbar-tools .link { padding: 0 8px; }
+  .topbar-tools { gap: 0; }
+  .topbar-tools .link { padding: 0 6px; white-space: nowrap; }
+  .progress { margin-right: 6px; white-space: nowrap; }
   .buffer { font-size: 13px; }
   .text { padding-inline: 12px; }
   .modeline { font-size: 12px; }

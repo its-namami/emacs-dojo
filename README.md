@@ -1,65 +1,37 @@
 # Emacs Dojo
 
-Learn Emacs keys by using them. 35 short exercises, from `C-f` to files, windows and `M-x`. Everything runs offline, and progress is stored on your computer.
+**Learn Emacs in your browser: [emacs.its-namami.dev](https://emacs.its-namami.dev)**
 
-## Install
+[![A lesson in Emacs Dojo](public/social.png)](https://emacs.its-namami.dev)
 
-Download the file for your system from the releases page.
+35 short lessons, played with the real keys. You start with `C-f` and end up working with files, windows and `M-x`. It is free, there is nothing to install and no account, and your progress stays in your browser.
 
-| System | File |
+- Every lesson has one small task, and you see right away when it is solved.
+- Stuck? `C-c h` gives you a hint.
+- It reads your keyboard layout, so it is not only for QWERTY.
+
+## Which browser?
+
+| | |
 | --- | --- |
-| Mac with Apple chip | `mac-arm64.dmg` |
-| Mac with Intel chip | `mac-x64.dmg` |
-| Windows | `win-setup.exe`, or `win-portable.exe` to run it without installing |
-| Fedora | `.rpm` (`aarch64` for Asahi) |
-| Debian, Ubuntu | `.deb` |
-| Other Linux | `.AppImage` |
+| Mac | Every key is free, because browser shortcuts use Cmd. |
+| Windows, Linux | Best in Chrome or Edge. They keep `C-n`, `C-w` and `C-t` for themselves, but one click on "Unlock in full screen" gives them to the dojo. |
+| Firefox on Windows, Linux | 23 of the 35 lessons. The other 12 need those three keys, so use the desktop app for them. |
 
-The apps are not signed with a paid certificate, so the first start needs one extra step:
+If a key does nothing, press `C-c k`. The keyboard check shows which keys arrive. `C-SPC` is the usual suspect, because many systems use it to switch languages. `C-@` does the same.
 
-- **Mac:** move the app to Applications, then run `xattr -cr "/Applications/Emacs Dojo.app"` in Terminal.
-- **Windows:** choose "More info", then "Run anyway".
+## Desktop app
 
-There is also a [web version](https://emacs.its-namami.dev). On Windows and Linux, browsers keep `C-n`, `C-w` and `C-t` for themselves, so the 12 lessons that need them are locked there. The desktop app has them all. Chrome and Edge can also unlock them in full screen.
+The same dojo, offline and with every key. [Download it](https://github.com/its-namami/emacs-dojo/releases/latest) for Mac, Windows or Linux.
 
-## If a key does nothing
+The app is not signed, so the first start needs one extra step. On a Mac, move it to Applications and run `xattr -cr "/Applications/Emacs Dojo.app"`. On Windows, choose "More info", then "Run anyway".
 
-Press `C-c k` for the keyboard check. It shows which keys arrive.
+## Contributing
 
-`C-SPC` is the usual suspect: macOS and most input methods use it to switch languages. `C-@` does the same in Emacs. `C-2` works too, but only in the dojo.
-
-## Keys of the dojo itself
-
-| Key | Action |
-| --- | --- |
-| `RET` | next lesson, once the current one is solved |
-| `C-c n`, `C-c p` | next, previous lesson |
-| `C-c h` | hint |
-| `C-c r` | start over |
-| `C-c l` | list of lessons |
-| `C-c k` | keyboard check |
-
-## Development
+Ideas and bug reports are welcome in the [issues](https://github.com/its-namami/emacs-dojo/issues). Lessons are plain data in [`src/lessons.ts`](src/lessons.ts), and the tests check that each one can be solved.
 
 ```sh
 npm install
-npm run dev           # web version
-npm run desktop       # desktop app
-npm test              # editor, keyboard and lesson tests
-npm run test:desktop  # plays all lessons with real key presses
-npm run dist          # installers for this system, in release/
+npm run dev
+npm test
 ```
-
-| File | Purpose |
-| --- | --- |
-| `src/emacs.ts` | the editor: buffers, windows, files, kill ring, undo, search, macros |
-| `src/commands.ts` | the commands, what they do, and their keys |
-| `src/keys.ts` | turns keyboard events into names like `M-f`, on any layout |
-| `src/lessons.ts` | the lessons, as data |
-| `src/session.ts` | checks whether a step is solved |
-| `src/main.ts` | the page |
-| `desktop/main.cjs` | the desktop window |
-
-To add a lesson, add an object to `src/lessons.ts`. The tests check that its `solution` solves it.
-
-To publish a release, push a tag such as `v2.0.1`.
