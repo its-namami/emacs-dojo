@@ -46,7 +46,16 @@ jobs:
       - if: runner.os == 'macOS'
         run: node tests/desktop.mjs && LAYOUT=colemak node tests/desktop.mjs
 
-      - if: always()
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: failures-${{ runner.os }}
+          path: release/fail-*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Installers are large, so only releases keep them.
+      - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v5
         with:
           name: emacs-dojo-${{ runner.os }}
@@ -56,7 +65,7 @@ jobs:
             release/*.AppImage
             release/*.rpm
             release/*.deb
-            release/fail-*.png
+          retention-days: 1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -66,6 +75,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: files
+          pattern: emacs-dojo-*
           merge-multiple: true
       - run: gh release create "$GITHUB_REF_NAME" files/* --title "Emacs Dojo $GITHUB_REF_NAME" --generate-notes
         env:
