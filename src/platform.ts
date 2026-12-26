@@ -7,9 +7,10 @@ type LockableKeyboard = {
 };
 export const keyboard = (navigator as Navigator & { keyboard?: LockableKeyboard }).keyboard;
 
-/** Outside macOS, browsers never hand these to a page. */
-export const browserKeys = isDesktop || isMac ? [] : ["C-n", "C-w", "C-t"];
-export const canLockKeys = browserKeys.length > 0 && Boolean(keyboard?.lock);
+/** Outside macOS, browsers never hand these to a page, but do this instead. */
+export const browserKeys: Record<string, string> =
+  isDesktop || isMac ? {} : { "C-n": "opens a new window", "C-w": "closes the tab", "C-t": "opens a new tab" };
+export const canLockKeys = Boolean(keyboard?.lock);
 
 export const markKeyHelp = isMac
   ? "If C-SPC does nothing, macOS is using it to switch input sources. Press C-@ or C-2 instead, or turn it off in System Settings, Keyboard, Keyboard Shortcuts, Input Sources."

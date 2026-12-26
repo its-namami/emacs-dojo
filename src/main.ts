@@ -47,15 +47,14 @@ function openLesson(index: number): void {
   );
   $("keylog").textContent = "";
   $<HTMLButtonElement>("previous").disabled = index === 0;
-  drawNotice(lesson);
   say("");
   draw();
   buffer.focus({ preventScroll: true });
 }
 
 function pressInLesson(key: string): void {
-  if (session.done) {
-    // The finished text stays as it is; only app keys and Enter still work.
+  if (session.done || isLocked()) {
+    // The text stays as it is; only app keys and Enter still work.
     if (key === "RET") return goOn();
     if (!/^C-[cxg]$/.test(key) && !session.emacs.echo.endsWith("-")) return;
   }
@@ -85,7 +84,7 @@ function pressInLesson(key: string): void {
 }
 
 function goOn(): void {
-  if (!session.done) return;
+  if (!session.done && !isLocked()) return;
   if (lessonIndex + 1 < lessons.length) openLesson(lessonIndex + 1);
   else openPanel(lessonsPanel);
 }
@@ -124,30 +123,45 @@ function draw(): void {
   );
 
   const last = lessonIndex === lessons.length - 1;
-  nextButton.disabled = !done;
+  const skip = isLocked();
+  nextButton.disabled = !done && !skip;
+  nextButton.classList.toggle("primary", !skip);
   nextButton.replaceChildren(
-    ...(done ? [last ? "All lessons " : "Next lesson ", element("kbd", {}, "RET")] : ["Not solved yet"]),
+    ...(done || skip
+      ? [last ? "All lessons " : skip ? "Skip lesson " : "Next lesson ", element("kbd", {}, "RET")]
+      : ["Not solved yet"]),
   );
   $("progress").textContent = `${progress.count} of ${lessons.length} done`;
+  drawLock();
+  drawNotice();
 }
 
-function drawNotice(lesson: Lesson): void {
-  const notice = $("notice");
-  const keys = lesson.steps.flatMap((step) => solutionKeys(step.solution));
-  const blocked = document.fullscreenElement ? [] : browserKeys.filter((key) => keys.includes(key));
-  notice.replaceChildren();
-  if (blocked.length > 0) {
-    notice.append(`This lesson needs ${blocked.join(" and ")}, which the browser keeps for itself. Use the desktop app`);
-    if (canLockKeys) {
-      const button = element("button", { class: "link" }, "switch to full screen");
-      button.addEventListener("click", enterFullScreen);
-      notice.append(" or ", button);
-    }
-    notice.append(".");
-  } else if (keys.includes("C-SPC")) {
-    notice.append(...withKeys(markKeyHelp.replace(/C-(SPC|@|2)/g, "`$&`")));
-  }
-  notice.hidden = notice.childNodes.length === 0;
+/** Keys this lesson needs but the browser keeps for itself. */
+function blockedKeys(lesson: Lesson): string[] {
+  if (document.fullscreenElement) return [];
+  const needed = lesson.steps.flatMap((step) => solutionKeys(step.solution));
+  return Object.keys(browserKeys).filter((key) => needed.includes(key));
+}
+
+const isLocked = () => !session.done && blockedKeys(session.lesson).length > 0;
+
+function drawLock(): void {
+  const blocked = blockedKeys(session.lesson);
+  const locked = isLocked();
+  $("lock").hidden = !locked;
+  $("frame").classList.toggle("locked", locked);
+  $("unlock").hidden = !canLockKeys;
+  if (!locked) return;
+  const keys = blocked.map((key) => `\`${key}\``).join(" and ");
+  const effects = blocked.map((key) => `\`${key}\` ${browserKeys[key]}`).join(" and ");
+  $("lock-title").replaceChildren(...withKeys(`Uh-oh, ${keys} ${blocked.length > 1 ? "are" : "is"} blocked`));
+  $("lock-reason").replaceChildren(...withKeys(`In this browser, ${effects}, so the dojo cannot use it. The desktop app gets every key.`));
+}
+
+function drawNotice(): void {
+  const needsMark = session.lesson.steps.some((step) => solutionKeys(step.solution).includes("C-SPC"));
+  $("notice").replaceChildren(...withKeys(markKeyHelp.replace(/C-(SPC|@|2)/g, "`$&`")));
+  $("notice").hidden = !needsMark || isLocked();
 }
 
 /** In full screen, Chromium can pass every key to the page. */
@@ -156,6 +170,7 @@ async function enterFullScreen(): Promise<void> {
     await document.documentElement.requestFullscreen();
     await keyboard?.lock?.();
   } catch {
+    if (document.fullscreenElement) await document.exitFullscreen();
     say("The browser did not allow full screen.", "nudge");
   }
 }
@@ -198,9 +213,11 @@ function drawLessonList(): void {
       const items = lessons.flatMap((lesson, index) => {
         if (lesson.group !== group) return [];
         const done = progress.isDone(lesson.id);
+        const locked = !done && blockedKeys(lesson).length > 0;
+        const state = done ? "done" : locked ? "locked" : "";
         const button = element(
           "button",
-          { class: `${index === lessonIndex ? "current" : ""} ${done ? "done" : ""}`, "aria-label": `${lesson.title}${done ? ", done" : ""}` },
+          { class: `${index === lessonIndex ? "current" : ""} ${state}`, "aria-label": `${lesson.title}${state && `, ${state}`}` },
           element("span", { class: "number" }, String(index + 1)),
           lesson.title,
         );
@@ -229,7 +246,8 @@ function drawKeyboardCheck(): void {
     ...CHECK_KEYS.map((key) => element("li", { "data-key": key }, key.replace(/^<f(\d)>$/, "F$1"))),
   );
   $("check-last").textContent = "Waiting for a key";
-  const blocked = browserKeys.length > 0 ? `This browser keeps ${browserKeys.join(", ")} for itself. The desktop app gets them. ` : "";
+  const reserved = Object.keys(browserKeys);
+  const blocked = reserved.length > 0 ? `This browser keeps ${reserved.join(", ")} for itself. The desktop app gets them. ` : "";
   $("check-help").textContent = `${blocked}${markKeyHelp} C-@ is Ctrl+Shift+2 on a US keyboard.`;
 }
 
@@ -248,8 +266,8 @@ window.addEventListener(
     if (event.ctrlKey && event.shiftKey && /^Key/.test(event.code)) return;
     if (event.ctrlKey && ["+", "=", "-", "0"].includes(event.key) && !event.shiftKey) return;
     const key = reader.read(event);
-    // Tab moves between buttons, and Enter or Space press the focused one.
-    const onButton = event.target instanceof HTMLButtonElement;
+    // Tab moves between buttons and links, and Enter or Space press the focused one.
+    const onButton = event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
     if (!key || key.endsWith("TAB") || (onButton && (key === "RET" || key === "SPC"))) return;
     if (/^<f\d+>$/.test(key) && key !== "<f3>" && key !== "<f4>") return;
 
@@ -266,9 +284,10 @@ window.addEventListener(
 // Clicking a button must not take the keyboard away from the buffer.
 window.addEventListener("mousedown", (event) => event.preventDefault());
 window.addEventListener("focus", () => void reader.refresh(keyboard));
-document.addEventListener("fullscreenchange", () => drawNotice(session.lesson));
+document.addEventListener("fullscreenchange", draw);
 
 nextButton.addEventListener("click", goOn);
+$("unlock").addEventListener("click", () => void enterFullScreen());
 $("hint").addEventListener("click", showHint);
 $("reset").addEventListener("click", () => openLesson(lessonIndex));
 $("previous").addEventListener("click", () => openLesson(lessonIndex - 1));

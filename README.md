@@ -20,7 +20,7 @@ The apps are not signed with a paid certificate, so the first start needs one ex
 - **Mac:** move the app to Applications, then run `xattr -cr "/Applications/Emacs Dojo.app"` in Terminal.
 - **Windows:** choose "More info", then "Run anyway".
 
-There is also a web version. On Windows and Linux, browsers keep `C-n`, `C-w` and `C-t` for themselves, so use the desktop app there.
+There is also a [web version](https://emacs.its-namami.dev). On Windows and Linux, browsers keep `C-n`, `C-w` and `C-t` for themselves, so the 12 lessons that need them are locked there. The desktop app has them all. Chrome and Edge can also unlock them in full screen.
 
 ## If a key does nothing
 

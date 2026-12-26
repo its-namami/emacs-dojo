@@ -35,7 +35,7 @@ kbd {
   white-space: nowrap;
 }
 
-button {
+button, .button {
   min-height: 40px;
   padding: 0 14px;
   border: 1px solid var(--line);
@@ -46,7 +46,7 @@ button {
   font-size: 14px;
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: var(--raised); }
+button:hover:not(:disabled), .button:hover { background: var(--raised); }
 button:disabled { color: var(--muted); cursor: default; }
 button kbd { margin-left: 6px; color: var(--soft); }
 button.link { border-color: transparent; color: var(--soft); }
@@ -84,6 +84,7 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
 
 /* Emacs frame */
 .frame {
+  position: relative;
   margin-top: 16px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -105,8 +106,18 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
 .echo { min-height: 30px; line-height: 30px; }
 .keylog { overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
 
+/* Lesson that needs a key the browser keeps */
+.frame.locked { border-color: var(--amber); }
+.locked .buffer { opacity: 0.5; filter: blur(4px); }
+.lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; background: rgb(20 24 31 / 0.8); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
+.lock svg { width: 60px; fill: none; stroke: var(--amber); stroke-width: 1.6; stroke-linecap: round; }
+.lock h2 { color: var(--amber); font-size: 22px; line-height: 1.3; }
+.lock p { max-width: 46ch; color: var(--text); font-size: 15px; }
+.lock-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.primary { min-width: 164px; margin-left: auto; }
+#next { min-width: 164px; margin-left: auto; }
 .primary:not(:disabled) { border-color: var(--green); background: var(--green); color: #11201a; font-weight: 600; }
 .primary:hover:not(:disabled) { background: #97e8b5; }
 .primary:not(:disabled) kbd { border-color: rgb(0 0 0 / 0.25); background: transparent; color: inherit; }
@@ -114,7 +125,6 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
 .feedback.success { color: var(--green); }
 .feedback.nudge { color: var(--amber); }
 .notice { color: var(--muted); font-size: 14px; }
-.notice .link { min-height: 0; padding: 0; border: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Panels */
 .panel { position: fixed; inset: 0; z-index: 1; display: grid; place-items: start center; overflow-y: auto; padding: 40px 20px; background: rgb(15 18 23 / 0.8); }
@@ -128,6 +138,7 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
 .lesson-list h3 { margin-bottom: 4px; color: var(--muted); font-size: 14px; font-weight: 500; }
 .lesson-list button { position: relative; display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 30px 0 10px; border-color: transparent; text-align: left; }
 .lesson-list button.done::after { content: "✓"; position: absolute; right: 10px; color: var(--green); }
+.lesson-list button.locked::after { content: ""; position: absolute; right: 9px; width: 14px; height: 14px; background: var(--amber); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3'/%3E%3Crect x='4' y='11' width='16' height='10' rx='2' fill='black'/%3E%3C/svg%3E") center / contain no-repeat; }
 .lesson-list button.current { background: var(--raised); }
 .number { width: 30px; color: var(--muted); font: 13px var(--mono); }
 .check-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin: 16px 0; }
@@ -143,7 +154,10 @@ h1 { font-size: 30px; font-weight: 650; line-height: 1.25; letter-spacing: -0.01
   main { padding-top: 24px; }
   .buffer { font-size: 13px; padding-inline: 12px; }
   .lesson-list { columns: 1; }
-  .primary { width: 100%; margin-left: 0; }
+  #next { width: 100%; margin-left: 0; }
+  .lock { gap: 6px; }
+  .lock svg { width: 40px; }
+  .lock h2 { font-size: 19px; }
 }
 @media (max-height: 760px) and (min-width: 641px) {
   main { padding-top: 18px; }

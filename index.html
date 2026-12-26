@@ -29,6 +29,15 @@
         <div id="buffer" class="buffer" tabindex="0" role="application" aria-label="Emacs buffer"></div>
         <div class="modeline"><span id="modeline"></span><span id="position"></span></div>
         <div class="echo"><span id="echo" role="status"></span><span id="keylog" class="keylog" aria-label="Last key"></span></div>
+        <div id="lock" class="lock" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" /><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M12 15v2" /></svg>
+          <h2 id="lock-title"></h2>
+          <p id="lock-reason"></p>
+          <div class="lock-actions">
+            <a class="button primary" href="https://github.com/its-namami/emacs-dojo/releases/latest" target="_blank" rel="noopener">Get the desktop app</a>
+            <button id="unlock">Unlock in full screen</button>
+          </div>
+        </div>
       </section>
 
       <div class="actions">
@@ -45,7 +54,7 @@
       <div class="panel-box wide">
         <div class="panel-head">
           <h2>Lessons</h2>
-          <span><kbd>C-n</kbd> <kbd>C-p</kbd> choose, <kbd>RET</kbd> open</span>
+          <span><kbd>C-n</kbd> <kbd>C-p</kbd> or arrows choose, <kbd>RET</kbd> open</span>
           <button data-close>Close <kbd>C-g</kbd></button>
         </div>
         <div id="lesson-list" class="lesson-list"></div>
