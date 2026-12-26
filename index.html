@@ -3,11 +3,68 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#171b22" />
-    <title>Emacs Dojo — Practice the editor</title>
+    <meta name="theme-color" content="#1f242d" />
+    <meta name="description" content="Learn Emacs keys by using them, in 24 short exercises." />
+    <link rel="icon" href="./icon.svg" />
+    <title>Emacs Dojo</title>
   </head>
   <body>
-    <div id="app"></div>
+    <header class="topbar">
+      <span class="brand">Emacs Dojo</span>
+      <div class="topbar-tools">
+        <span id="progress" class="progress"></span>
+        <button id="open-keyboard" class="link">Keyboard check</button>
+        <button id="open-lessons" class="link">Lessons <kbd>C-x b</kbd></button>
+      </div>
+    </header>
+
+    <main>
+      <p id="group" class="group"></p>
+      <h1 id="title"></h1>
+      <p id="explanation" class="explanation"></p>
+      <ul id="keys" class="keys" aria-label="New keys"></ul>
+      <ol id="steps" class="steps"></ol>
+
+      <section id="frame" class="frame" aria-label="Practice buffer">
+        <div id="buffer" class="buffer" tabindex="0" role="application" aria-label="Emacs buffer"></div>
+        <div class="modeline"><span id="modeline"></span><span id="position"></span></div>
+        <div class="echo"><span id="echo" role="status"></span><span id="keylog" class="keylog" aria-label="Last key"></span></div>
+      </section>
+
+      <div class="actions">
+        <button id="hint">Hint <kbd>C-c h</kbd></button>
+        <button id="reset">Start over <kbd>C-c r</kbd></button>
+        <button id="previous">Back <kbd>C-c p</kbd></button>
+        <button id="next" class="primary"></button>
+      </div>
+      <p id="feedback" class="feedback" role="status"></p>
+      <p id="notice" class="notice" hidden></p>
+    </main>
+
+    <div id="lessons-panel" class="panel" role="dialog" aria-label="Lessons" hidden>
+      <div class="panel-box wide">
+        <div class="panel-head">
+          <h2>Lessons</h2>
+          <span><kbd>C-n</kbd> <kbd>C-p</kbd> choose, <kbd>RET</kbd> open</span>
+          <button data-close>Close <kbd>C-g</kbd></button>
+        </div>
+        <div id="lesson-list" class="lesson-list"></div>
+      </div>
+    </div>
+
+    <div id="keyboard-panel" class="panel" role="dialog" aria-label="Keyboard check" hidden>
+      <div class="panel-box">
+        <div class="panel-head">
+          <h2>Keyboard check</h2>
+          <button data-close>Close <kbd>C-g</kbd></button>
+        </div>
+        <p>Press each key. It lights up when it arrives. If one stays dark, your system or another program is taking it.</p>
+        <ul id="check-keys" class="check-keys"></ul>
+        <p id="check-last" class="check-last" role="status">Waiting for a key</p>
+        <p id="check-help" class="check-help"></p>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
